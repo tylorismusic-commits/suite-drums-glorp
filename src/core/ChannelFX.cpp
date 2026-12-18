@@ -414,6 +414,10 @@ void MasterFX::prepare(double sampleRate, int maxBlockSize)
     reverbWetR.resize(static_cast<size_t>(currentBlockSize));
     parallelL.resize(static_cast<size_t>(currentBlockSize));
     parallelR.resize(static_cast<size_t>(currentBlockSize));
+    const size_t preMax = static_cast<size_t>(std::max(1.0, currentSampleRate * 0.1));
+    reverbPreL.assign(preMax, 0.0f);
+    reverbPreR.assign(preMax, 0.0f);
+    preDelayWrite = 0;
 
     juce::dsp::ProcessSpec spec;
     spec.sampleRate = currentSampleRate;
@@ -428,6 +432,9 @@ void MasterFX::prepare(double sampleRate, int maxBlockSize)
 void MasterFX::reset()
 {
     reverb.reset();
+    std::fill(reverbPreL.begin(), reverbPreL.end(), 0.0f);
+    std::fill(reverbPreR.begin(), reverbPreR.end(), 0.0f);
+    preDelayWrite = 0;
     busCompressor.reset();
     busLowL.reset();
     busLowR.reset();
@@ -586,12 +593,48 @@ void MasterFX::process(float *masterL,
             reverbWetR[static_cast<size_t>(i)] += masterR[i] * masterDrySend;
         }
 
+        if (params.reverbPreDelayMs > 0.01f && !reverbPreL.empty())
+        {
+            const int delaySamples = juce::jlimit(0,
+                                                  static_cast<int>(reverbPreL.size()) - 1,
+                                                  static_cast<int>(std::lround(params.reverbPreDelayMs * 0.001 * currentSampleRate)));
+            if (delaySamples > 0)
+            {
+                const int size = static_cast<int>(reverbPreL.size());
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    const int read = (preDelayWrite - delaySamples + size) % size;
+                    const float inL = reverbWetL[static_cast<size_t>(i)];
+                    const float inR = reverbWetR[static_cast<size_t>(i)];
+                    reverbWetL[static_cast<size_t>(i)] = reverbPreL[static_cast<size_t>(read)];
+                    reverbWetR[static_cast<size_t>(i)] = reverbPreR[static_cast<size_t>(read)];
+                    reverbPreL[static_cast<size_t>(preDelayWrite)] = inL;
+                    reverbPreR[static_cast<size_t>(preDelayWrite)] = inR;
+                    preDelayWrite = (preDelayWrite + 1) % size;
+                }
+            }
+        }
+
         juce::dsp::Reverb::Parameters rParams;
-        rParams.roomSize = std::clamp(params.reverbSize, 0.0f, 1.0f);
-        rParams.damping = std::clamp(params.reverbDamp, 0.0f, 1.0f);
+        float roomSize = std::clamp(params.reverbSize, 0.0f, 1.0f);
+        float damping = std::clamp(params.reverbDamp, 0.0f, 1.0f);
+        float width = std::clamp(params.reverbWidth, 0.0f, 1.0f);
+        if (params.reverbMode == 1)
+        {
+            roomSize = std::clamp(0.35f + roomSize * 0.65f, 0.0f, 1.0f);
+            damping = std::clamp(damping * 0.85f, 0.0f, 1.0f);
+        }
+        else if (params.reverbMode == 2)
+        {
+            roomSize = std::clamp(0.55f + roomSize * 0.35f, 0.0f, 1.0f);
+            damping = std::clamp(damping * 1.2f, 0.0f, 1.0f);
+            width = 1.0f;
+        }
+        rParams.roomSize = roomSize;
+        rParams.damping = damping;
         rParams.wetLevel = 1.0f;
         rParams.dryLevel = 0.0f;
-        rParams.width = std::clamp(params.reverbWidth, 0.0f, 1.0f);
+        rParams.width = width;
         rParams.freezeMode = 0.0f;
 
         if (rParams.roomSize != lastReverbParams.roomSize || rParams.damping != lastReverbParams.damping
@@ -1516,6 +1559,8 @@ juce::String MixerPreset::toXmlString() const
     mXml->setAttribute("reverbSize", static_cast<double>(master.reverbSize));
     mXml->setAttribute("reverbDamp", static_cast<double>(master.reverbDamp));
     mXml->setAttribute("reverbWidth", static_cast<double>(master.reverbWidth));
+    mXml->setAttribute("reverbPreDelayMs", static_cast<double>(master.reverbPreDelayMs));
+    mXml->setAttribute("reverbMode", master.reverbMode);
     mXml->setAttribute("busEqLowDb", static_cast<double>(master.busEqLowDb));
     mXml->setAttribute("busEqMidDb", static_cast<double>(master.busEqMidDb));
     mXml->setAttribute("busEqMidFreq", static_cast<double>(master.busEqMidFreq));
@@ -1564,6 +1609,9 @@ juce::String MixerPreset::toXmlString() const
         chXml->setAttribute("saturationDrive", static_cast<double>(s.saturationDrive));
         chXml->setAttribute("transientAttack", static_cast<double>(s.transientAttack));
         chXml->setAttribute("transientSustain", static_cast<double>(s.transientSustain));
+        chXml->setAttribute("envAttackMs", static_cast<double>(s.envAttackMs));
+        chXml->setAttribute("envHoldMs", static_cast<double>(s.envHoldMs));
+        chXml->setAttribute("envDecayMs", static_cast<double>(s.envDecayMs));
         chXml->setAttribute("reverbSend", static_cast<double>(s.reverbSend));
     }
 
@@ -1588,6 +1636,8 @@ bool MixerPreset::fromXmlString(const juce::String &xmlText, MixerPreset &outPre
         outPreset.master.reverbSize = static_cast<float>(mXml->getDoubleAttribute("reverbSize", 0.45));
         outPreset.master.reverbDamp = static_cast<float>(mXml->getDoubleAttribute("reverbDamp", 0.40));
         outPreset.master.reverbWidth = static_cast<float>(mXml->getDoubleAttribute("reverbWidth", 0.85));
+        outPreset.master.reverbPreDelayMs = static_cast<float>(mXml->getDoubleAttribute("reverbPreDelayMs", 0.0));
+        outPreset.master.reverbMode = mXml->getIntAttribute("reverbMode", 0);
         outPreset.master.busEqLowDb = static_cast<float>(mXml->getDoubleAttribute("busEqLowDb", 0.0));
         outPreset.master.busEqMidDb = static_cast<float>(mXml->getDoubleAttribute("busEqMidDb", 0.0));
         outPreset.master.busEqMidFreq = static_cast<float>(mXml->getDoubleAttribute("busEqMidFreq", 800.0));
@@ -1637,6 +1687,9 @@ bool MixerPreset::fromXmlString(const juce::String &xmlText, MixerPreset &outPre
         s.saturationDrive = static_cast<float>(chXml->getDoubleAttribute("saturationDrive", 0.0));
         s.transientAttack = static_cast<float>(chXml->getDoubleAttribute("transientAttack", 0.0));
         s.transientSustain = static_cast<float>(chXml->getDoubleAttribute("transientSustain", 0.0));
+        s.envAttackMs = static_cast<float>(chXml->getDoubleAttribute("envAttackMs", 0.0));
+        s.envHoldMs = static_cast<float>(chXml->getDoubleAttribute("envHoldMs", 0.0));
+        s.envDecayMs = static_cast<float>(chXml->getDoubleAttribute("envDecayMs", 0.0));
         s.reverbSend = static_cast<float>(chXml->getDoubleAttribute("reverbSend", 0.0));
 
         outPreset.micStrips.push_back(s);

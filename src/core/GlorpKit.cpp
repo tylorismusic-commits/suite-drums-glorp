@@ -612,6 +612,10 @@ bool GlorpKitReader::readNativeInstruments(std::vector<GlorpInstrumentSpec> &ins
                         const auto fileAttr = sn->attribute("file");
                         sref.mic = sn->attribute("mic", "close");
                         sref.power = sn->attributeFloat("power", 1.0f);
+                        sref.tuneSemitones = sn->attributeFloat("tune", 0.0f);
+                        sref.variation = sn->attributeInt("variation", 0);
+                        sref.lowVelocity = sn->attributeFloat("lowVelocity", 0.0f);
+                        sref.highVelocity = sn->attributeFloat("highVelocity", 1.0f);
                         sref.fileChannel = sn->attributeInt("channel", 1) - 1;
                         if (sref.fileChannel < 0)
                             sref.fileChannel = 0;

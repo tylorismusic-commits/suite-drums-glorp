@@ -553,6 +553,29 @@ std::vector<MapPreset> MidiMap::availablePresets()
                            {53, "RideBell"},       {59, "RideEdge"},       {28, "Ride2Bow"},
                            {29, "Ride2Bell"},      {60, "Ride2Edge"},      {31, "Cowbell"},
                            {32, "CowbellMuff"},    {33, "CowbellHi"}}},
+
+        {"Halpern",
+         {{35, "Kick"},       {36, "Kick"},       {37, "SideStick"},   {38, "Snare"},       {39, "Clap"},
+          {40, "Snare"},      {41, "FloorTom"},   {42, "HihatClosed"}, {43, "FloorTom"},    {44, "HihatPedal"},
+          {45, "Tom2"},       {46, "HihatOpen"},  {47, "Tom3"},        {48, "Tom1"},        {49, "Crash1"},
+          {50, "Crash1"},     {51, "Ride"},       {52, "China"},       {53, "RideBell"},    {54, "Tambourine"},
+          {55, "Splash"},     {56, "Cowbell"},    {57, "Crash2"},      {58, "Crash2"},      {59, "RideEdge"}}},
+
+        {"Invasion",
+         {{35, "Kick"},       {36, "Kick"},       {37, "SideStick"},   {38, "Snare"},       {39, "Snare"},
+          {40, "Snare"},      {41, "FloorTom"},   {42, "HihatClosed"}, {43, "FloorTom"},    {44, "HihatPedal"},
+          {45, "Tom2"},       {46, "HihatOpen"},  {47, "Tom3"},        {48, "Tom1"},        {49, "Crash1"},
+          {50, "Tom1"},       {51, "Ride"},       {52, "China"},       {53, "RideBell"},    {55, "Splash"},
+          {57, "Crash2"},     {59, "RideEdge"},   {69, "Snare"},       {70, "HihatOpen"}}},
+
+        {"New GGD",
+         {{35, "Kick"},       {36, "Kick"},       {37, "SideStick"},   {38, "Snare"},       {39, "Snare"},
+          {40, "Snare"},      {41, "FloorTom"},   {42, "HihatClosed"}, {43, "FloorTom"},    {44, "HihatPedal"},
+          {45, "Tom2"},       {46, "HihatOpen"},  {47, "Tom3"},        {48, "Tom1"},        {49, "Crash1"},
+          {50, "Tom1"},       {51, "Ride"},       {52, "China"},       {53, "RideBell"},    {54, "RideEdge"},
+          {55, "Splash"},     {56, "HihatOpen"},  {57, "Crash2"},      {58, "HihatOpen"},   {59, "RideEdge"},
+          {60, "HihatOpen"},  {62, "HihatClosed"}, {64, "Splash"},     {66, "Crash1"},      {69, "Snare"},
+          {70, "HihatOpen"},  {74, "China"},      {95, "Crash2"}}},
     };
 
     for (const auto &b : builtIns)

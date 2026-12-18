@@ -934,7 +934,9 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock &destination)
     {
         const auto params = audioEngine.getSampler().getInstrumentParams(i);
 
-        if (std::abs(params.attackAmount) <= 0.001f && params.attackMs <= 0.001f && params.damping <= 0.001f)
+        if (std::abs(params.attackAmount) <= 0.001f && params.attackMs <= 0.001f && params.damping <= 0.001f
+            && params.velocityHumanize <= 0.001f && params.timingHumanizeMs <= 0.001f
+            && params.retriggerMode == 0 && std::abs(params.tuneSpread) <= 0.001f)
             continue;
 
         auto *tweak = tweaks->createNewChildElement("instrument");
@@ -942,6 +944,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock &destination)
         tweak->setAttribute("attackAmount", static_cast<double>(params.attackAmount));
         tweak->setAttribute("attackMs", static_cast<double>(params.attackMs));
         tweak->setAttribute("damping", static_cast<double>(params.damping));
+        tweak->setAttribute("velocityHumanize", static_cast<double>(params.velocityHumanize));
+        tweak->setAttribute("timingHumanizeMs", static_cast<double>(params.timingHumanizeMs));
+        tweak->setAttribute("retriggerMode", params.retriggerMode);
+        tweak->setAttribute("tuneSpread", static_cast<double>(params.tuneSpread));
     }
 
     if (auto *map = getMidiMap().exportXml())
@@ -1096,6 +1102,10 @@ void PluginProcessor::setStateInformation(const void *data, int sizeInBytes)
             }
 
             params.damping = static_cast<float>(tweak->getDoubleAttribute("damping", 0.0));
+            params.velocityHumanize = static_cast<float>(tweak->getDoubleAttribute("velocityHumanize", 0.0));
+            params.timingHumanizeMs = static_cast<float>(tweak->getDoubleAttribute("timingHumanizeMs", 0.0));
+            params.retriggerMode = tweak->getIntAttribute("retriggerMode", 0);
+            params.tuneSpread = static_cast<float>(tweak->getDoubleAttribute("tuneSpread", params.tuneSpread));
             audioEngine.getSampler().setInstrumentParams(index, params);
         }
     }

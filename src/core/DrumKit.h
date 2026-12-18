@@ -50,6 +50,10 @@ struct SampleHit
 {
     std::string name;
     float power = 1.0f;
+    float tuneSemitones = 0.0f; ///< per-sample tune offset
+    int variation = 0;          ///< per-sample variation index
+    float lowVelocity = 0.0f;   ///< optional explicit velocity bounds (0..1)
+    float highVelocity = 1.0f;
     std::vector<AudioFileRef> audioFiles;
 };
 

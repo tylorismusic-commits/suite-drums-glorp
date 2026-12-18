@@ -75,8 +75,11 @@ struct InstrumentParams
     float level = 1.0f; ///< linear gain
     float pan = 0.0f;   ///< -1 hard left .. +1 hard right
     float pitchSemitones = 0.0f;
-    float tuneSpread = 0.0f;                             ///< cents of random detune per hit
+    float tuneSpread = 0.0f;                             ///< semitones of random detune per hit (max 0.6)
     float dynamics = 0.5f;                               ///< 0..1 per-zone velocity response & humanize
+    float velocityHumanize = 0.0f;                       ///< 0..1 incoming-velocity randomization
+    float timingHumanizeMs = 0.0f;                       ///< 0..30 ms random voice start delay
+    int retriggerMode = 0;                               ///< 0 = poly, 1 = retrigger crossfade, 2 = choke previous
     float attackMs = 0.0f;                               ///< legacy per-piece fade-in
     float attackAmount = 0.0f;                           ///< -1 soft/sustain .. +1 punchy attack
     float damping = 0.0f;                                ///< 0..1 shortens the tail
@@ -178,7 +181,7 @@ class Sampler
     /// drum voices are one-shot, so a note off only matters for choking.
     /// `skipStartedAt` leaves voices triggered at that sample clock alone, which
     /// keeps a same-hit CC4 open/closed crossfade from choking itself.
-    void chokeInstrument(int instrument, int64_t fadeMs, int64_t timeInSamples, int64_t skipStartedAt = -1);
+    void chokeInstrument(int instrument, int64_t fadeMs, int64_t timeInSamples, int64_t skipStartedAt = -1, int64_t graceMs = 0);
 
     /// Chokes a cymbal instrument and all associated articulations (edge/bow/bell).
     void chokeCymbal(int instrumentIndex, int64_t fadeMs, int64_t timeInSamples);
@@ -298,6 +301,10 @@ class Sampler
         std::vector<ChannelRef> channels;
         juce::String name;
         float power = 1.0f;
+        float tuneSemitones = 0.0f;
+        int variation = 0;
+        float lowVelocity = 0.0f;
+        float highVelocity = 1.0f;
         int64_t numFrames = 0; ///< longest channel, i.e. when the round ends
     };
 
@@ -330,6 +337,9 @@ class Sampler
         float pitch = 0.0f;
         float spread = 0.0f;
         float dynamics = 0.5f;
+        float velocityHumanize = 0.0f;
+        float timingHumanizeMs = 0.0f;
+        int retriggerMode = 0;
         float attackMs = 0.0f;
         float attackAmount = 0.0f;
         float damping = 0.0f;
@@ -362,6 +372,7 @@ class Sampler
         int instrument = 0;
         int hit = 0;
         int64_t startedAt = 0;
+        int64_t startAt = 0;          ///< absolute sample clock when this voice should begin
         int64_t endsAt = 0;           ///< absolute sample clock, 0 when not choking
         int64_t endsAtAbsolute = 0;   ///< when the sample data + flush runs out
         int64_t chokeFadeSamples = 0; ///< total fade length in samples for anti-click choke

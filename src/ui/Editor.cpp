@@ -5,6 +5,148 @@
 namespace glorp
 {
 
+namespace
+{
+class FeelPanel : public juce::Component
+{
+  public:
+    FeelPanel(PluginProcessor &processorIn, int samplerIdxIn)
+        : processor(processorIn), samplerIdx(samplerIdxIn)
+    {
+        const auto p = processor.getSampler().getInstrumentParams(samplerIdx);
+
+        setupSlider(velSlider, "VEL HUMAN", 0.0, 100.0, p.velocityHumanize * 100.0, "%");
+        setupSlider(timeSlider, "TIME HUMAN", 0.0, 30.0, p.timingHumanizeMs, "ms");
+        setupSlider(tuneSlider, "TUNE SPREAD", 0.0, 0.6, p.tuneSpread, "st");
+        tuneSlider.setRange(0.0, 0.6, 0.01);
+
+        globalButton.setButtonText("Apply to whole kit (Global)");
+        globalButton.onClick = [this]
+        {
+            if (!globalButton.getToggleState())
+                return;
+            auto selected = processor.getSampler().getInstrumentParams(samplerIdx);
+            const int count = processor.getSampler().numInstruments();
+            for (int i = 0; i < count; ++i)
+            {
+                auto q = processor.getSampler().getInstrumentParams(i);
+                q.velocityHumanize = selected.velocityHumanize;
+                q.timingHumanizeMs = selected.timingHumanizeMs;
+                q.tuneSpread = selected.tuneSpread;
+                q.retriggerMode = selected.retriggerMode;
+                processor.getSampler().setInstrumentParams(i, q);
+            }
+        };
+
+        retriggerBox.addItem("Poly (stack tails)", 1);
+        retriggerBox.addItem("Retrigger (fast crossfade)", 2);
+        retriggerBox.addItem("Choke previous", 3);
+        retriggerBox.setSelectedId(juce::jlimit(1, 3, p.retriggerMode + 1), juce::dontSendNotification);
+        retriggerBox.onChange = [this]
+        {
+            const int mode = juce::jlimit(0, 2, retriggerBox.getSelectedId() - 1);
+            applyToTargets([mode](InstrumentParams &q) { q.retriggerMode = mode; });
+        };
+
+        addAndMakeVisible(velLabel);
+        addAndMakeVisible(timeLabel);
+        addAndMakeVisible(tuneLabel);
+        addAndMakeVisible(velSlider);
+        addAndMakeVisible(timeSlider);
+        addAndMakeVisible(tuneSlider);
+        addAndMakeVisible(globalButton);
+        addAndMakeVisible(retriggerLabel);
+        addAndMakeVisible(retriggerBox);
+        setSize(360, 260);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(14);
+        r.removeFromTop(14); // room for the FEEL / HUMANIZE heading
+        auto row = [&](juce::Label &label, juce::Component &control, int h)
+        {
+            auto line = r.removeFromTop(h);
+            label.setBounds(line.removeFromLeft(108));
+            control.setBounds(line);
+            r.removeFromTop(6);
+        };
+        row(velLabel, velSlider, 34);
+        row(timeLabel, timeSlider, 34);
+        row(tuneLabel, tuneSlider, 34);
+        row(retriggerLabel, retriggerBox, 28);
+        globalButton.setBounds(r.removeFromTop(28));
+    }
+
+    void paint(juce::Graphics &g) override
+    {
+        g.fillAll(juce::Colour(0xff1c1d21));
+        g.setColour(juce::Colour(0xffe7e5df));
+        g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+        g.drawText("FEEL / HUMANIZE", 14, 4, getWidth() - 28, 22, juce::Justification::left);
+    }
+
+  private:
+    void setupSlider(juce::Slider &slider, const juce::String &label, double min, double max, double value,
+                     const juce::String &suffix)
+    {
+        juce::ignoreUnused(label, suffix);
+        slider.setSliderStyle(juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 22);
+        slider.setRange(min, max, 0.1);
+        slider.setValue(value, juce::dontSendNotification);
+        slider.onValueChange = [this, &slider, suffix] { applySliderChange(slider, suffix); };
+    }
+
+    void applySliderChange(juce::Slider &slider, const juce::String &suffix)
+    {
+        juce::ignoreUnused(suffix);
+        if (&slider == &velSlider)
+        {
+            const float v = static_cast<float>(slider.getValue() / 100.0);
+            applyToTargets([v](InstrumentParams &q) { q.velocityHumanize = v; });
+        }
+        else if (&slider == &timeSlider)
+        {
+            const float v = static_cast<float>(slider.getValue());
+            applyToTargets([v](InstrumentParams &q) { q.timingHumanizeMs = v; });
+        }
+        else if (&slider == &tuneSlider)
+        {
+            const float v = static_cast<float>(slider.getValue());
+            applyToTargets([v](InstrumentParams &q) { q.tuneSpread = v; });
+        }
+    }
+
+    template <typename Fn> void applyToTargets(Fn &&fn)
+    {
+        auto p = processor.getSampler().getInstrumentParams(samplerIdx);
+        fn(p);
+        processor.getSampler().setInstrumentParams(samplerIdx, p);
+        if (!globalButton.getToggleState())
+            return;
+        const int count = processor.getSampler().numInstruments();
+        for (int i = 0; i < count; ++i)
+        {
+            if (i == samplerIdx)
+                continue;
+            auto q = processor.getSampler().getInstrumentParams(i);
+            fn(q);
+            processor.getSampler().setInstrumentParams(i, q);
+        }
+    }
+
+    PluginProcessor &processor;
+    int samplerIdx = 0;
+    juce::Label velLabel {"", "VEL HUMAN"}, timeLabel {"", "TIME HUMAN"}, tuneLabel {"", "TUNE SPREAD"},
+        retriggerLabel {"", "TAILS"};
+    juce::Slider velSlider, timeSlider, tuneSlider;
+    juce::ToggleButton globalButton;
+    juce::ComboBox retriggerBox;
+};
+} // namespace
+
+
 //==============================================================================
 void Editor::MenuButton::paintButton(juce::Graphics &g, bool isHover, bool isDown)
 {
@@ -1481,6 +1623,7 @@ void Editor::applyTheme(const Theme &newTheme)
     outBusButton.setTheme(theme);
     instLearnButton.setTheme(theme);
     instCurveButton.setTheme(theme);
+    feelButton.setTheme(theme);
     instCurvePreview.setTheme(theme);
     instLayerButton.setTheme(theme);
     for (auto &zb : zoneButtons)
@@ -1595,6 +1738,12 @@ void Editor::applyWindowScale(float factor)
     settings.uiScale = juce::jlimit(1.0f, 2.5f, factor);
     settings.markDirty();
     settings.saveIfChanged();
+
+    if (mixerView != nullptr)
+        mixerView->closePopups();
+    closeLayerDrawer();
+    if (edrumWizard != nullptr)
+        edrumWizard->close();
 
     if (auto *top = getTopLevelComponent())
         top->setSize(juce::roundToInt(900.0f * settings.uiScale),
@@ -1803,6 +1952,7 @@ void Editor::setViewMode(EditorView mode)
         instDampKnob->setVisible(isKit);
 
     instCurveButton.setVisible(isKit);
+    feelButton.setVisible(isKit);
     instCurvePreview.setVisible(isKit);
     instLearnButton.setVisible(isKit);
     instLayerButton.setVisible(isKit);
@@ -2072,27 +2222,47 @@ juce::PopupMenu Editor::buildPresetsMenu()
     juce::PopupMenu menu;
     const auto presets = MidiMap::availablePresets();
     bool addedUserSection = false;
+    auto addPresetItem = [this](juce::PopupMenu &target, const MapPreset &preset)
+    {
+        const bool isCurrent = (processor.getSettings().lastMapPreset == preset.name);
+        target.addItem(preset.name,
+                       true,
+                       isCurrent,
+                       [this, preset]
+                       {
+                           processor.applyMapPreset(preset.name);
+                           updateInstrumentDisplay();
+                           statusText = "Applied preset: " + preset.name;
+                           repaint();
+                       });
+    };
+    auto isPrimaryPreset = [](const juce::String &name)
+    {
+        return name.equalsIgnoreCase("General MIDI") || name.equalsIgnoreCase("General MIDI (extended)")
+               || name.equalsIgnoreCase("Toontrack / EZdrummer") || name.equalsIgnoreCase("GetGood Drums")
+               || name.equalsIgnoreCase("Ugritone") || name.equalsIgnoreCase("Roland V-Drums");
+    };
 
+    juce::PopupMenu morePresets;
     for (const auto &preset : presets)
     {
-        if (!preset.isBuiltIn && !addedUserSection)
+        if (!preset.isBuiltIn)
         {
-            menu.addSeparator();
-            addedUserSection = true;
+            if (!addedUserSection)
+            {
+                menu.addSeparator();
+                addedUserSection = true;
+            }
+            addPresetItem(menu, preset);
+            continue;
         }
-
-        const bool isCurrent = (processor.getSettings().lastMapPreset == preset.name);
-        menu.addItem(preset.name,
-                     true,
-                     isCurrent,
-                     [this, preset]
-                     {
-                         processor.applyMapPreset(preset.name);
-                         updateInstrumentDisplay();
-                         statusText = "Applied preset: " + preset.name;
-                         repaint();
-                     });
+        if (isPrimaryPreset(preset.name))
+            addPresetItem(menu, preset);
+        else
+            addPresetItem(morePresets, preset);
     }
+    if (morePresets.getNumItems() > 0)
+        menu.addSubMenu("More", morePresets);
 
     menu.addSeparator();
 
@@ -2563,6 +2733,8 @@ void Editor::buildControls()
             openLayerDrawer(slot);
     };
     instCurvePreview.onClick = [this] { instCurveButton.triggerClick(); };
+    addAndMakeVisible(feelButton);
+    feelButton.onClick = [this] { showFeelPopup(); };
     instCurveButton.onClick = [this]
     {
         const int samplerIdx = getActiveSamplerIndex();
@@ -3033,6 +3205,17 @@ void Editor::bindInstrumentKnobs()
         instDynamicsKnob->attachToParameter(p);
 }
 
+
+void Editor::showFeelPopup()
+{
+    const int samplerIdx = getActiveSamplerIndex();
+    if (samplerIdx < 0)
+        return;
+
+    auto panel = std::make_unique<FeelPanel>(processor, samplerIdx);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), getScreenBounds(), nullptr);
+}
+
 void Editor::updateInstrumentDisplay()
 {
     if (logicalInstruments.empty() || selectedLogicalIndex < 0
@@ -3384,9 +3567,13 @@ void Editor::resized()
         const int curveY = kRow2 + kH + 8;
         const bool hasLayer = layerSlotForSelection() >= 0;
         const int layerBtnW = 58;
-        const int curveW = hasLayer ? (innerW - zoneInnerPad * 2 - 6 - layerBtnW) : (innerW - zoneInnerPad * 2);
+        const int feelBtnW = 54;
+        const int gaps = hasLayer ? 12 : 6;
+        const int fixedBtns = feelBtnW + (hasLayer ? layerBtnW : 0) + gaps;
+        const int curveW = juce::jmax(64, innerW - zoneInnerPad * 2 - fixedBtns);
         instCurveButton.setBounds(panelX + innerPad + zoneInnerPad, curveY, curveW, 22);
-        instLayerButton.setBounds(panelX + innerPad + zoneInnerPad + curveW + 6, curveY, layerBtnW, 22);
+        feelButton.setBounds(panelX + innerPad + zoneInnerPad + curveW + 6, curveY, feelBtnW, 22);
+        instLayerButton.setBounds(panelX + innerPad + zoneInnerPad + curveW + 6 + feelBtnW + 6, curveY, layerBtnW, 22);
 
         const int previewY = curveY + 26;
         const int previewH = 54;
@@ -3580,10 +3767,13 @@ void Editor::resized()
     const int curveY = kRow2 + kSize + (compact ? 12 : 14);
     const int curveH = compact ? 20 : 24;
     const bool hasLayer = layerSlotForSelection() >= 0;
-    const int layerBtnW = 56;
-    const int curveW = hasLayer ? (panelW - 28 - 6 - layerBtnW) : (panelW - 28);
+    const int layerBtnW = 52;
+    const int feelBtnW = 52;
+    const int gaps = hasLayer ? 12 : 6;
+    const int curveW = juce::jmax(48, panelW - 28 - gaps - feelBtnW - (hasLayer ? layerBtnW : 0));
     instCurveButton.setBounds(panelX + 14, curveY, curveW, curveH);
-    instLayerButton.setBounds(panelX + 14 + curveW + 6, curveY, layerBtnW, curveH);
+    feelButton.setBounds(panelX + 14 + curveW + 6, curveY, feelBtnW, curveH);
+    instLayerButton.setBounds(panelX + 14 + curveW + 6 + feelBtnW + 6, curveY, layerBtnW, curveH);
 
     const int previewY = curveY + curveH + (compact ? 4 : 6);
     const int previewH = compact ? 46 : 68;

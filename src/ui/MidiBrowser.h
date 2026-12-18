@@ -82,11 +82,31 @@ class MidiBrowser : public juce::Component, private juce::Timer
         bool dragStarted = false;
     };
 
+    struct PreviewNote
+    {
+        float start = 0.0f;
+        float length = 0.0f;
+        int pitch = 0;
+    };
+
+    struct LoopEntry
+    {
+        juce::File file;
+        bool readable = false;
+        bool hasBpm = false;
+        double bpm = 0.0;
+        bool hasTimeSignature = false;
+        int timeSigNumerator = 0;
+        int timeSigDenominator = 0;
+        bool hasPreview = false;
+        std::vector<PreviewNote> previewNotes;
+    };
+
     struct SongEntry
     {
         juce::String name;
         juce::File directory;
-        std::vector<juce::File> loops;
+        std::vector<LoopEntry> loops;
     };
 
     struct PackEntry
@@ -102,6 +122,16 @@ class MidiBrowser : public juce::Component, private juce::Timer
     void selectPack(int index);
     void selectSong(int index);
     void selectLoop(int index);
+    void populateSongs(int preferredFullSongIndex);
+    void populateLoops(int preferredFullLoopIndex);
+    void rebuildFilteredLibrary();
+    void applyFilters();
+    void resetFilters();
+    void analyseLoop(LoopEntry &entry) const;
+    bool loopMatchesFilters(const LoopEntry &entry) const;
+    bool songHasVisibleLoops(const SongEntry &song) const;
+    double parseBpmFilter(const juce::TextEditor &editor) const;
+    void paintLoopPreview(int displayedRow, juce::Graphics &g, juce::Rectangle<int> area, bool selected) const;
     void auditionSelected();
     void pauseAudition();
     void resumeAudition();
@@ -135,6 +165,10 @@ class MidiBrowser : public juce::Component, private juce::Timer
     juce::TextButton closeButton {"BACK TO KIT"};
     juce::ComboBox sourceBox;
     juce::ComboBox speedBox;
+    juce::TextEditor minBpmEditor;
+    juce::TextEditor maxBpmEditor;
+    juce::ComboBox timeSigBox;
+    juce::TextButton resetFiltersButton {"RESET FILTERS"};
     juce::TextButton playButton {"PLAY"};
     juce::TextButton pauseButton {"PAUSE"};
     juce::TextButton stopButton {"STOP"};
@@ -145,6 +179,12 @@ class MidiBrowser : public juce::Component, private juce::Timer
     int selectedSong = -1;
     int selectedLoop = -1;
     juce::File selectedLoopFile;
+    std::vector<int> displayedSongs;
+    std::vector<int> displayedLoops;
+    double minBpmFilter = 0.0;
+    double maxBpmFilter = 0.0;
+    int timeSigFilterNumerator = 0;
+    int timeSigFilterDenominator = 0;
 
     struct AuditionEvent
     {
@@ -158,6 +198,8 @@ class MidiBrowser : public juce::Component, private juce::Timer
 
     std::vector<AuditionEvent> auditionEvents;
     int nextAuditionEvent = 0;
+    int auditionScheduleIteration = 0;
+    int auditionLastMidiThruIteration = 0;
     double auditionStartMs = 0.0;
     bool auditioning = false;
     bool auditionPaused = false;

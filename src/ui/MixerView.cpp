@@ -871,9 +871,12 @@ MixerView::ChannelFXPopup::ChannelFXPopup(MixerView &o, PluginProcessor &proc) :
     hpfKnob = std::make_unique<Knob>("HPF", 20.0f, 500.0f, 20.0f, "Hz");
     lpfKnob = std::make_unique<Knob>("LPF", 2000.0f, 20000.0f, 20000.0f, "Hz");
 
-    satDriveKnob = std::make_unique<Knob>("SAT DRIVE", 0.0f, 1.0f, 0.0f, "");
+    satDriveKnob = std::make_unique<Knob>("DRIVE", 0.0f, 1.0f, 0.0f, "");
     transAttackKnob = std::make_unique<Knob>("ATTACK", -1.0f, 1.0f, 0.0f, "");
     transSustainKnob = std::make_unique<Knob>("SUSTAIN", -1.0f, 1.0f, 0.0f, "");
+    envAttackKnob = std::make_unique<Knob>("ENV ATT", 0.0f, 500.0f, 0.0f, "ms");
+    envHoldKnob = std::make_unique<Knob>("ENV HOLD", 0.0f, 1000.0f, 0.0f, "ms");
+    envDecayKnob = std::make_unique<Knob>("ENV DEC", 0.0f, 4000.0f, 0.0f, "ms");
 
     auto bindKnob = [this](Knob &k, auto setter)
     {
@@ -905,6 +908,9 @@ MixerView::ChannelFXPopup::ChannelFXPopup(MixerView &o, PluginProcessor &proc) :
     bindKnob(*satDriveKnob, [](auto &p, float v) { p.saturationDrive = v; });
     bindKnob(*transAttackKnob, [](auto &p, float v) { p.transientAttack = v; });
     bindKnob(*transSustainKnob, [](auto &p, float v) { p.transientSustain = v; });
+    bindKnob(*envAttackKnob, [](auto &p, float v) { p.envAttackMs = v; });
+    bindKnob(*envHoldKnob, [](auto &p, float v) { p.envHoldMs = v; });
+    bindKnob(*envDecayKnob, [](auto &p, float v) { p.envDecayMs = v; });
 
     addAndMakeVisible(*eqLowGainKnob);
     addAndMakeVisible(*eqMidGainKnob);
@@ -923,6 +929,9 @@ MixerView::ChannelFXPopup::ChannelFXPopup(MixerView &o, PluginProcessor &proc) :
     addAndMakeVisible(*satDriveKnob);
     addAndMakeVisible(*transAttackKnob);
     addAndMakeVisible(*transSustainKnob);
+    addAndMakeVisible(*envAttackKnob);
+    addAndMakeVisible(*envHoldKnob);
+    addAndMakeVisible(*envDecayKnob);
 
     setVisible(false);
     setTheme(owner.theme);
@@ -955,6 +964,9 @@ void MixerView::ChannelFXPopup::openForChannel(int chIdx)
     satDriveKnob->setValue(p.saturationDrive);
     transAttackKnob->setValue(p.transientAttack);
     transSustainKnob->setValue(p.transientSustain);
+    envAttackKnob->setValue(p.envAttackMs);
+    envHoldKnob->setValue(p.envHoldMs);
+    envDecayKnob->setValue(p.envDecayMs);
 
     setVisible(true);
     toFront(true);
@@ -971,31 +983,50 @@ void MixerView::ChannelFXPopup::close()
 
 void MixerView::ChannelFXPopup::resized()
 {
-    closeBtn.setBounds(getWidth() - 90, 14, 76, 24);
+    closeBtn.setBounds(getWidth() - 90, 12, 74, 24);
+
+    const int rowStartX = 138;
+    const int cellW = 80;
+    const int knobW = 76;
+    const int knobH = 70;
+    auto placeKnob = [&](Knob &knob, int rowY, int column)
+    {
+        knob.setBounds(rowStartX + column * cellW, rowY + 4, knobW, knobH);
+    };
 
     // Section 1: 3-Band Parametric EQ
-    eqToggle.setBounds(24, 52, 90, 22);
-    eqLowGainKnob->setBounds(124, 46, 60, 60);
-    eqMidFreqKnob->setBounds(194, 46, 60, 60);
-    eqMidGainKnob->setBounds(264, 46, 60, 60);
-    eqHighGainKnob->setBounds(334, 46, 60, 60);
+    const int row0 = 44;
+    eqToggle.setBounds(24, row0 + 10, 90, 22);
+    placeKnob(*eqLowGainKnob, row0, 0);
+    placeKnob(*eqMidFreqKnob, row0, 1);
+    placeKnob(*eqMidGainKnob, row0, 2);
+    placeKnob(*eqHighGainKnob, row0, 3);
 
     // Section 2: VCA Compressor
-    compToggle.setBounds(24, 126, 90, 22);
-    compThreshKnob->setBounds(124, 120, 60, 60);
-    compRatioKnob->setBounds(194, 120, 60, 60);
-    compAttackKnob->setBounds(264, 120, 60, 60);
-    compReleaseKnob->setBounds(334, 120, 60, 60);
-    compMakeupKnob->setBounds(404, 120, 60, 60);
+    const int row1 = 122;
+    compToggle.setBounds(24, row1 + 10, 90, 22);
+    placeKnob(*compThreshKnob, row1, 0);
+    placeKnob(*compRatioKnob, row1, 1);
+    placeKnob(*compAttackKnob, row1, 2);
+    placeKnob(*compReleaseKnob, row1, 3);
+    placeKnob(*compMakeupKnob, row1, 4);
 
     // Section 3: Saturation & Transient Shaper
-    satDriveKnob->setBounds(124, 194, 60, 60);
-    transAttackKnob->setBounds(244, 194, 60, 60);
-    transSustainKnob->setBounds(314, 194, 60, 60);
+    const int row2 = 200;
+    placeKnob(*satDriveKnob, row2, 0);
+    placeKnob(*transAttackKnob, row2, 1);
+    placeKnob(*transSustainKnob, row2, 2);
 
     // Section 4: Filters
-    hpfKnob->setBounds(124, 266, 60, 60);
-    lpfKnob->setBounds(204, 266, 60, 60);
+    const int row3 = 278;
+    placeKnob(*hpfKnob, row3, 0);
+    placeKnob(*lpfKnob, row3, 1);
+
+    // Section 5: Per-mic envelope
+    const int row4 = 356;
+    placeKnob(*envAttackKnob, row4, 0);
+    placeKnob(*envHoldKnob, row4, 1);
+    placeKnob(*envDecayKnob, row4, 2);
 }
 
 void MixerView::ChannelFXPopup::setTheme(const Theme &t)
@@ -1032,6 +1063,12 @@ void MixerView::ChannelFXPopup::setTheme(const Theme &t)
         transAttackKnob->setTheme(t);
     if (transSustainKnob)
         transSustainKnob->setTheme(t);
+    if (envAttackKnob)
+        envAttackKnob->setTheme(t);
+    if (envHoldKnob)
+        envHoldKnob->setTheme(t);
+    if (envDecayKnob)
+        envDecayKnob->setTheme(t);
     repaint();
 }
 
@@ -1064,19 +1101,21 @@ void MixerView::ChannelFXPopup::paint(juce::Graphics &g)
     g.drawText(
         "CHANNEL FX RACK: " + name.toUpperCase(), 24, 14, getWidth() - 120, 24, juce::Justification::left, false);
 
-    // Dividing lines
+    // Dividing lines sit between the five evenly spaced rows.
     g.setColour(theme.ink.withAlpha(0.25f));
-    g.drawHorizontalLine(112, 20.0f, getWidth() - 20.0f);
-    g.drawHorizontalLine(186, 20.0f, getWidth() - 20.0f);
-    g.drawHorizontalLine(258, 20.0f, getWidth() - 20.0f);
+    g.drawHorizontalLine(118, 20.0f, getWidth() - 20.0f);
+    g.drawHorizontalLine(196, 20.0f, getWidth() - 20.0f);
+    g.drawHorizontalLine(274, 20.0f, getWidth() - 20.0f);
+    g.drawHorizontalLine(352, 20.0f, getWidth() - 20.0f);
 
-    // Section labels
+    // Section labels (left column, clear of the knobs)
     g.setColour(theme.ink);
-    g.setFont(displayFont(11.5f));
-    g.drawText("3-BAND EQ", 24, 78, 90, 20, juce::Justification::left, false);
-    g.drawText("VCA COMP", 24, 152, 90, 20, juce::Justification::left, false);
-    g.drawText("TAPE & TRANSIENT", 24, 214, 96, 20, juce::Justification::left, false);
-    g.drawText("FILTERS", 24, 286, 90, 20, juce::Justification::left, false);
+    g.setFont(displayFont(11.0f));
+    g.drawText("3-BAND EQ", 24, 80, 100, 18, juce::Justification::left, false);
+    g.drawText("VCA COMP", 24, 158, 100, 18, juce::Justification::left, false);
+    g.drawText("TAPE & TRANSIENT", 24, 234, 112, 18, juce::Justification::left, false);
+    g.drawText("FILTERS", 24, 312, 100, 18, juce::Justification::left, false);
+    g.drawText("MIC ENVELOPE", 24, 390, 112, 18, juce::Justification::left, false);
 }
 
 void MixerView::ChannelFXPopup::mouseDown(const juce::MouseEvent &e)
@@ -1149,6 +1188,15 @@ MixerView::MasterFXPopup::MasterFXPopup(MixerView &o, PluginProcessor &proc) : o
     revSizeKnob = std::make_unique<Knob>("ROOM SIZE", 0.0f, 1.0f, 0.45f, "");
     revDampKnob = std::make_unique<Knob>("DAMPING", 0.0f, 1.0f, 0.40f, "");
     revWidthKnob = std::make_unique<Knob>("WIDTH", 0.0f, 1.0f, 0.85f, "");
+    revPreKnob = std::make_unique<Knob>("PRE-DLY", 0.0f, 100.0f, 0.0f, "ms");
+    revModeLadder.setLabels("ROOM", "HALL", "PLATE");
+    revModeLadder.onChanged = [this](int mode)
+    {
+        auto params = processor.getSampler().getMasterStripParams();
+        params.reverbMode = juce::jlimit(0, 2, mode);
+        processor.getSampler().setMasterStripParams(params);
+    };
+    addAndMakeVisible(revModeLadder);
 
     revReturnKnob->onValueChanged = [this](float v)
     {
@@ -1174,6 +1222,12 @@ MixerView::MasterFXPopup::MasterFXPopup(MixerView &o, PluginProcessor &proc) : o
         params.reverbWidth = v;
         processor.getSampler().setMasterStripParams(params);
     };
+    revPreKnob->onValueChanged = [this](float v)
+    {
+        auto params = processor.getSampler().getMasterStripParams();
+        params.reverbPreDelayMs = v;
+        processor.getSampler().setMasterStripParams(params);
+    };
 
     addAndMakeVisible(*busLowKnob);
     addAndMakeVisible(*busMidKnob);
@@ -1191,6 +1245,7 @@ MixerView::MasterFXPopup::MasterFXPopup(MixerView &o, PluginProcessor &proc) : o
     addAndMakeVisible(*revSizeKnob);
     addAndMakeVisible(*revDampKnob);
     addAndMakeVisible(*revWidthKnob);
+    addAndMakeVisible(*revPreKnob);
 
     setVisible(false);
     setTheme(owner.theme);
@@ -1216,6 +1271,8 @@ void MixerView::MasterFXPopup::open()
     revSizeKnob->setValue(p.reverbSize);
     revDampKnob->setValue(p.reverbDamp);
     revWidthKnob->setValue(p.reverbWidth);
+    revPreKnob->setValue(p.reverbPreDelayMs);
+    revModeLadder.setSelected(p.reverbMode);
 
     setVisible(true);
     toFront(true);
@@ -1252,6 +1309,8 @@ void MixerView::MasterFXPopup::resized()
     revSizeKnob->setBounds(164, 272, 60, 60);
     revDampKnob->setBounds(234, 272, 60, 60);
     revWidthKnob->setBounds(304, 272, 60, 60);
+    revPreKnob->setBounds(374, 272, 60, 60);
+    revModeLadder.setBounds(444, 284, 150, 28);
 }
 
 void MixerView::MasterFXPopup::setTheme(const Theme &t)
@@ -1290,6 +1349,9 @@ void MixerView::MasterFXPopup::setTheme(const Theme &t)
         revDampKnob->setTheme(t);
     if (revWidthKnob)
         revWidthKnob->setTheme(t);
+    if (revPreKnob)
+        revPreKnob->setTheme(t);
+    revModeLadder.setTheme(theme);
     repaint();
 }
 
@@ -2887,7 +2949,7 @@ void MixerView::resized()
                            static_cast<int>(stripH));
 
     if (channelFXPopup != nullptr)
-        channelFXPopup->setBounds(50, 40, std::min(480, getWidth() - 100), 340);
+        channelFXPopup->setBounds(50, 40, std::min(560, getWidth() - 100), 456);
 
     if (masterFXPopup != nullptr)
         masterFXPopup->setBounds(std::max(8, getWidth() - 740), 40, 720, 360);

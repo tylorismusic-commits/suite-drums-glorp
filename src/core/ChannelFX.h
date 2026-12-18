@@ -68,6 +68,11 @@ struct MicStripParams
     float transientAttack = 0.0f;  ///< -1.0 .. +1.0 (-100% to +100% attack punch)
     float transientSustain = 0.0f; ///< -1.0 .. +1.0 (-100% to +100% sustain body)
 
+    // Per-mic amplifier envelope (0 = disabled)
+    float envAttackMs = 0.0f; ///< 0 .. 500 ms
+    float envHoldMs = 0.0f;   ///< 0 .. 1000 ms
+    float envDecayMs = 0.0f;  ///< 0 .. 4000 ms; decays to silence after attack + hold
+
     // Reverb send
     float reverbSend = 0.0f; ///< 0.0 .. 1.0
 };
@@ -82,6 +87,8 @@ struct MasterStripParams
     float reverbSize = 0.45f;   ///< room size (0.0 .. 1.0)
     float reverbDamp = 0.40f;   ///< high frequency damping (0.0 .. 1.0)
     float reverbWidth = 0.85f;  ///< stereo width (0.0 .. 1.0)
+    float reverbPreDelayMs = 0.0f; ///< 0 .. 100 ms
+    int reverbMode = 0;         ///< 0 = room, 1 = hall, 2 = plate
 
     // Drum-bus glue
     float busEqLowDb = 0.0f;
@@ -197,6 +204,8 @@ class MasterFX
 
     // Scratch buffers for reverb wet output
     std::vector<float> reverbWetL, reverbWetR;
+    std::vector<float> reverbPreL, reverbPreR;
+    int preDelayWrite = 0;
     std::vector<float> parallelL, parallelR;
 };
 

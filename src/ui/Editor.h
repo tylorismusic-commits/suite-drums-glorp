@@ -115,6 +115,7 @@ class Editor
 
     void bindInstrumentKnobs();
     void updateInstrumentDisplay();
+    void showFeelPopup();
     void syncMinimalGridItems();
     void refreshHeaderButtonLabels();
 
@@ -379,6 +380,7 @@ class Editor
     int layerDrawerSlot = -1;
 
     CurveButton instCurveButton;
+    MenuButton feelButton {"FEEL"};
     VelocityCurvePreview instCurvePreview;
     LearnButton instLearnButton;
 

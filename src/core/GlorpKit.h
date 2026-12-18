@@ -56,6 +56,10 @@ struct GlorpSampleRef
     std::string mic;
     int fileChannel = 0; // 0-based
     float power = 1.0f;
+    float tuneSemitones = 0.0f;
+    int variation = 0;
+    float lowVelocity = 0.0f;
+    float highVelocity = 1.0f;
     int velocityLayer = 0; // 1-based (0 if not explicitly tagged)
     int roundRobin = 0;    // 1-based (0 if not explicitly tagged)
     int64_t archiveOffset = -1;

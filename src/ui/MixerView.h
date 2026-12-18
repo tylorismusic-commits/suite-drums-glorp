@@ -11,6 +11,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -76,6 +78,84 @@ class MixerView
     };
 
     //==========================================================================
+    // Discrete 3-step mode selector (rendered as a ladder, never a knob)
+    //==========================================================================
+    class ModeLadder : public juce::Component
+    {
+      public:
+        ModeLadder() = default;
+
+        void setLabels(const juce::String &a, const juce::String &b, const juce::String &c)
+        {
+            labels = {a, b, c};
+            repaint();
+        }
+
+        void setSelected(int index)
+        {
+            index = juce::jlimit(0, 2, index);
+            if (selected != index)
+            {
+                selected = index;
+                repaint();
+            }
+        }
+
+        int getSelected() const noexcept { return selected; }
+
+        void setTheme(const Theme &t)
+        {
+            theme = t;
+            repaint();
+        }
+
+        void paint(juce::Graphics &g) override
+        {
+            const auto r = getLocalBounds().toFloat().reduced(1.0f);
+            g.setColour(theme.trough);
+            g.fillRoundedRectangle(r, 4.0f);
+            drawSketchRect(g, r, theme.panelEdge, 1.2f, 311);
+
+            const float cellW = r.getWidth() / 3.0f;
+            for (int i = 0; i < 3; ++i)
+            {
+                auto cell = r.withX(r.getX() + cellW * static_cast<float>(i)).withWidth(cellW).reduced(2.0f);
+                const bool active = i == selected;
+                g.setColour(active ? theme.accent.withAlpha(theme.isDark ? 0.9f : 0.75f) : theme.panel);
+                g.fillRoundedRectangle(cell, 3.0f);
+                g.setColour(active ? theme.panelEdge : theme.panelEdge.withAlpha(0.55f));
+                g.drawRoundedRectangle(cell, 3.0f, active ? 1.4f : 0.8f);
+
+                g.setColour(active ? (theme.accent.getPerceivedBrightness() > 0.55f ? theme.background : juce::Colours::white)
+                                   : theme.ink);
+                g.setFont(displayFont(9.0f));
+                g.drawFittedText(labels[static_cast<size_t>(i)], cell.toNearestInt(),
+                                 juce::Justification::centred, 1, 0.65f);
+            }
+        }
+
+        void mouseDown(const juce::MouseEvent &e) override
+        {
+            const float cellW = juce::jmax(1.0f, static_cast<float>(getWidth()) / 3.0f);
+            const int index = juce::jlimit(0, 2, static_cast<int>(e.position.x / cellW));
+            if (index != selected)
+            {
+                selected = index;
+                repaint();
+                if (onChanged)
+                    onChanged(selected);
+            }
+        }
+
+        std::function<void(int)> onChanged;
+
+      private:
+        std::array<juce::String, 3> labels {"", "", ""};
+        int selected = 0;
+        Theme theme = Theme::suite();
+    };
+
+    //==========================================================================
     // Channel FX Drawer Popup (EQ, Comp, Saturation, Transient)
     //==========================================================================
     class ChannelFXPopup : public juce::Component
@@ -122,6 +202,11 @@ class MixerView
         std::unique_ptr<Knob> satDriveKnob;
         std::unique_ptr<Knob> transAttackKnob;
         std::unique_ptr<Knob> transSustainKnob;
+
+        // Per-mic amplifier envelope
+        std::unique_ptr<Knob> envAttackKnob;
+        std::unique_ptr<Knob> envHoldKnob;
+        std::unique_ptr<Knob> envDecayKnob;
     };
 
     //==========================================================================
@@ -165,6 +250,8 @@ class MixerView
         std::unique_ptr<Knob> revSizeKnob;
         std::unique_ptr<Knob> revDampKnob;
         std::unique_ptr<Knob> revWidthKnob;
+        std::unique_ptr<Knob> revPreKnob;
+        ModeLadder revModeLadder;
     };
 
     //==========================================================================

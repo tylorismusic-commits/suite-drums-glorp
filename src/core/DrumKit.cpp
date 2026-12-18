@@ -214,6 +214,10 @@ bool DrumKit::loadInstrumentSamples(Instrument &instrument, std::string &error)
         SampleHit hit;
         hit.name = sn->attribute("name");
         hit.power = sn->attributeFloat("power", 1.0f);
+                hit.tuneSemitones = sn->attributeFloat("tune", 0.0f);
+                hit.variation = std::atoi(sn->attribute("variation").c_str());
+                hit.lowVelocity = sn->attributeFloat("lowVelocity", 0.0f);
+                hit.highVelocity = sn->attributeFloat("highVelocity", 1.0f);
 
         if (hit.name.empty())
             hit.name = "hit" + std::to_string(instrument.samples.size());
@@ -452,6 +456,10 @@ DrumKit DrumKit::loadNativeGlorpKit(GlorpKitReader &reader, const std::string &a
                     SampleHit hit;
                     hit.name = !sref.name.empty() ? sref.name : fs::path(sref.file).stem().string();
                     hit.power = sref.power;
+                    hit.tuneSemitones = sref.tuneSemitones;
+                    hit.variation = sref.variation;
+                    hit.lowVelocity = sref.lowVelocity;
+                    hit.highVelocity = sref.highVelocity;
 
                     AudioFileRef aref;
                     aref.channel = sref.mic;
@@ -731,6 +739,10 @@ DrumKit DrumKit::loadLegacyArchive(GlorpKitReader &reader, const std::string &ar
                 SampleHit hit;
                 hit.name = sn->attribute("name");
                 hit.power = sn->attributeFloat("power", 1.0f);
+                hit.tuneSemitones = sn->attributeFloat("tune", 0.0f);
+                hit.variation = std::atoi(sn->attribute("variation").c_str());
+                hit.lowVelocity = sn->attributeFloat("lowVelocity", 0.0f);
+                hit.highVelocity = sn->attributeFloat("highVelocity", 1.0f);
                 if (hit.name.empty())
                     hit.name = "hit" + std::to_string(instrument.samples.size());
 
